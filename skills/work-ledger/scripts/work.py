@@ -12,6 +12,7 @@ import argparse
 import contextlib
 import fcntl
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -83,6 +84,16 @@ def state_dir() -> Path:
     raise ToolError("No .zestack/state/ found in this folder or any parent. Is zestack installed here?")
 
 
+def layout() -> str:
+    path = state_dir() / "configuration.json"
+    if not path.exists():
+        raise ToolError(f"No {path}. Ask the human whether the root is 'single' or 'multi' project and write it as \"layout\".")
+    value = json.loads(path.read_text()).get("layout")
+    if value not in ("single", "multi"):
+        raise ToolError(f"{path} has no \"layout\" of 'single' or 'multi'.")
+    return value
+
+
 def work_root() -> Path:
     root = state_dir() / "work"
     root.mkdir(exist_ok=True)
@@ -149,6 +160,19 @@ def top_template(outcome: str) -> str:
     )
 
 
+def single_template(outcome: str) -> str:
+    return (
+        "Current task: none\n\n"
+        f"## Outcome\n\n{outcome}\n\n"
+        "## Work context\n\n- None yet.\n\n"
+        "## Approach\n\nPending.\n\n"
+        "## Tasks\n\n"
+        "## Done when\n\nPending.\n\n"
+        "## Verification\n\nPending.\n\n"
+        "## Later\n\n- None.\n"
+    )
+
+
 def project_template() -> str:
     return (
         "Current task: none\n\n"
@@ -167,12 +191,15 @@ def check_project_name(name: str) -> None:
 
 
 def cmd_work_new(args) -> None:
+    single = layout() == "single"
+    if single and args.projects:
+        raise ToolError("Layout is single: leave out --projects.")
     for project in args.projects:
         check_project_name(project)
     full = uuid7()
     folder = work_root() / full
     folder.mkdir()
-    (folder / "work.md").write_text(top_template(args.outcome))
+    (folder / "work.md").write_text(single_template(args.outcome) if single else top_template(args.outcome))
     print(f"Created Work {short_ids(list(all_works()))[full]}.")
     print(folder / "work.md")
     for project in args.projects:
@@ -195,24 +222,25 @@ def cmd_work_list(args) -> None:
         top = folder / "work.md"
         outcome = section(top.read_text(), "Outcome").splitlines() if top.exists() else []
         first = outcome[0] if outcome else "(no outcome)"
-        print(f"{shorts[full]}  {status:<9}  {first}  [{', '.join(projects_of(folder))}]")
+        projects = projects_of(folder)
+        shown_projects = f"  [{', '.join(projects)}]" if projects else ""
+        print(f"{shorts[full]}  {status:<9}  {first}{shown_projects}")
         shown += 1
     if not shown:
         print("No open Works." if not args.all else "No Works.")
 
 
 def cmd_work_path(args) -> None:
-    _, _, folder = find_work(args.id)
     if args.project:
-        path = folder / args.project / "work.md"
-        if not path.exists():
-            raise ToolError(f"Work has no project '{args.project}'. Projects: {', '.join(projects_of(folder))}.")
-        print(path)
+        print(work_file(args.id, args.project))
     else:
+        _, _, folder = find_work(args.id)
         print(folder / "work.md")
 
 
 def cmd_work_add_project(args) -> None:
+    if layout() == "single":
+        raise ToolError("Layout is single: a Work has no projects.")
     check_project_name(args.project)
     _, _, folder = find_work(args.id)
     target = folder / args.project
@@ -255,11 +283,22 @@ def cmd_work_tmp(args) -> None:
 
 # ---------- Tasks ----------
 
-def project_file(work_prefix: str, project: str) -> Path:
+def work_file(work_prefix: str, project: str | None) -> Path:
+    """The work.md that holds the Tasks: the Work's own in a single layout, the project's in a multi layout."""
     _, _, folder = find_work(work_prefix)
+    projects = projects_of(folder)
+    if layout() == "single":
+        if projects:
+            raise ToolError("This Work has project folders, but layout is single. Convert it first.")
+        if project:
+            raise ToolError("Layout is single: leave out --project.")
+        return folder / "work.md"
+    shown = ", ".join(projects) or "none yet, add one with 'work add-project'"
+    if not project:
+        raise ToolError(f"Layout is multi: give --project. Projects: {shown}.")
     path = folder / project / "work.md"
     if not path.exists():
-        raise ToolError(f"Work has no project '{project}'. Projects: {', '.join(projects_of(folder))}.")
+        raise ToolError(f"Work has no project '{project}'. Projects: {shown}.")
     return path
 
 
@@ -287,7 +326,7 @@ def task_block(lines: list[str], full: str) -> tuple[int, int]:
 
 
 def cmd_task_add(args) -> None:
-    path = project_file(args.id, args.project)
+    path = work_file(args.id, args.project)
     text = path.read_text()
     lines = text.splitlines()
     if "## Tasks" not in lines:
@@ -305,7 +344,7 @@ def cmd_task_add(args) -> None:
 
 
 def cmd_task_current(args) -> None:
-    path = project_file(args.id, args.project)
+    path = work_file(args.id, args.project)
     text = path.read_text()
     if not CURRENT_TASK.search(text):
         raise ToolError(f"{path} has no 'Current task:' line.")
@@ -319,7 +358,7 @@ def cmd_task_current(args) -> None:
 
 
 def cmd_task_list(args) -> None:
-    text = project_file(args.id, args.project).read_text()
+    text = work_file(args.id, args.project).read_text()
     tasks = tasks_in(text)
     if not tasks:
         print("No Tasks.")
@@ -333,7 +372,7 @@ def cmd_task_list(args) -> None:
 
 
 def cmd_task_spill(args) -> None:
-    path = project_file(args.id, args.project)
+    path = work_file(args.id, args.project)
     lines = path.read_text().splitlines()
     full = find_task("\n".join(lines), args.task)
     start, end = task_block(lines, full)
@@ -353,7 +392,7 @@ def cmd_task_spill(args) -> None:
 
 
 def cmd_task_done(args) -> None:
-    path = project_file(args.id, args.project)
+    path = work_file(args.id, args.project)
     lines = path.read_text().splitlines()
     full = find_task("\n".join(lines), args.task)
     start, _ = task_block(lines, full)
@@ -374,14 +413,14 @@ def parser() -> argparse.ArgumentParser:
     work = groups.add_parser("work").add_subparsers(dest="command", required=True)
     c = work.add_parser("new", help="create a Work")
     c.add_argument("--outcome", required=True)
-    c.add_argument("--projects", nargs="+", required=True)
+    c.add_argument("--projects", nargs="+", default=[], help="multi layout only")
     c.set_defaults(func=cmd_work_new)
     c = work.add_parser("list", help="list open Works")
     c.add_argument("--all", action="store_true", help="include completed Works")
     c.set_defaults(func=cmd_work_list)
     c = work.add_parser("path", help="print a Work's file path")
     c.add_argument("id")
-    c.add_argument("project", nargs="?")
+    c.add_argument("--project")
     c.set_defaults(func=cmd_work_path)
     c = work.add_parser("add-project", help="add a project to a Work")
     c.add_argument("id")
@@ -396,23 +435,23 @@ def parser() -> argparse.ArgumentParser:
     task = groups.add_parser("task").add_subparsers(dest="command", required=True)
     c = task.add_parser("add", help="add a Task")
     c.add_argument("id")
-    c.add_argument("project")
+    c.add_argument("--project", help="multi layout only")
     c.add_argument("--title", required=True)
     c.set_defaults(func=cmd_task_add)
     c = task.add_parser("current", help="set the Current task")
     c.add_argument("id")
-    c.add_argument("project")
+    c.add_argument("--project", help="multi layout only")
     c.add_argument("task", help="Task ID prefix, or 'none'")
     c.set_defaults(func=cmd_task_current)
-    c = task.add_parser("list", help="list a project's Tasks")
+    c = task.add_parser("list", help="list a Work's Tasks")
     c.add_argument("id")
-    c.add_argument("project")
+    c.add_argument("--project", help="multi layout only")
     c.set_defaults(func=cmd_task_list)
     for name, func in (("spill", cmd_task_spill), ("done", cmd_task_done)):
         c = task.add_parser(name)
         c.add_argument("id")
-        c.add_argument("project")
         c.add_argument("task")
+        c.add_argument("--project", help="multi layout only")
         c.set_defaults(func=func)
     return p
 

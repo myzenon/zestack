@@ -28,4 +28,4 @@ Each step ends by writing its decisions to a file in `.zestack/state/`. Record w
    - If they work and fit well, the design is settled.
    - If they cause trouble, change the idea, concept, or system, update the affected state file, and go back to the step that needs it.
 
-Phase 1 is a loop: design, prove, adjust. It's only finished when the proof works. The human decides when to move to phase 2. When they do, update `phase.json`.
+Phase 1 is a loop: design, prove, adjust. It's only finished when the proof works. The human decides when to move to phase 2. When they do, update `phase` in `configuration.json`.

@@ -17,31 +17,63 @@ Arguments: `$ARGUMENTS`
 
 ## Files
 
+A Work's shape follows `layout` in `.zestack/state/configuration.json`.
+
+`single` (the root holds one project):
+
 ```text
 .zestack/state/work/<id>/
-├── work.md              shared by every project in the Work
+├── work.md              the whole Work, with its Tasks
+├── initial-spec.md      the human's starting spec (only when asked)
+├── task-<id>.md         a Task that grew past ~15 lines
+└── tmp/                 this Work's scratch files
+```
+
+`multi` (the root holds several projects):
+
+```text
+.zestack/state/work/<id>/
+├── work.md              shared by every project in the Work; never holds Tasks
+├── initial-spec.md      the human's starting spec (only when asked)
 ├── handoff.md           events between projects (only when used)
 ├── tmp/                 this Work's scratch files
 └── <project>/
     ├── work.md          this project's part
+    ├── initial-spec.md  this project's starting spec (only when asked)
     └── task-<id>.md     a Task that grew past ~15 lines
 ```
 
+A `multi` Work can start with no project folders. When a Task needs a project, add it with the tool, and the Task goes into that project's `work.md`.
+
 A folder named `paused-<id>` is paused, `completed-<id>` is done, and a plain `<id>` is active.
 
-**Top `work.md`** holds only what every project shares:
+**Single `work.md`** holds Outcome, Work context (relevant paths, each with a short reason), Approach, Current task, Tasks (one line per Task), Done when, Verification, and Later. Add Key decisions, Project state, Blocked on, or Pending human action only when needed.
+
+**Top `work.md`** (multi) holds only what every project shares:
 - Outcome: the intended finished result
 - Approach: the agreed direction across projects, including agreements between projects such as an API spec
 - Verification: the final check that it's done
 - Later: postponed topics, one line each
 
-**`<project>/work.md`** holds this project's part: Outcome, Work context (relevant paths, each with a short reason), Approach, Current task, Tasks (one line per Task), Done when, and Verification. Add Key decisions, Project state, Blocked on, or Pending human action only when needed.
+**`<project>/work.md`** (multi) holds this project's part: Outcome, Work context (relevant paths, each with a short reason), Approach, Current task, Tasks (one line per Task), Done when, and Verification. Add Key decisions, Project state, Blocked on, or Pending human action only when needed.
 
 ## Tool
 
 The tool owns IDs, folder renames, and locking, so those stay exact. Never edit them by hand. You write the prose (Outcome, Approach, notes) directly in the files.
 
-Commands: TODO, designed with `scripts/work.py`.
+Commands: TODO, designed with `scripts/work.py`. A project is given as `--project`: required with `multi`, refused with `single`. The tool trusts `layout`, and stops with an error when a `single` Work has project folders; never work around it.
+
+## Changing layout
+
+Only the human changes `layout`. When they do, convert the open Works to the new shape and show the human the diff before going on.
+
+## Initial spec
+
+`initial-spec.md` is the human's area: their spec for the Work, in their own words. It is optional.
+
+- Create an empty `initial-spec.md` only when the human asks for a Work with an initial spec, or for a project's spec in a `multi` Work.
+- The human writes it. Help fine-tune it when they ask, until the human says it is done.
+- Then fill `work.md` from it and suggest Tasks. From then on, `work.md` is the source of truth, and `initial-spec.md` may go stale.
 
 ## Tasks
 

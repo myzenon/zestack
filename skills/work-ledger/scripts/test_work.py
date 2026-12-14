@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import re
 import tempfile
@@ -13,16 +14,22 @@ import work
 
 
 class LedgerTest(unittest.TestCase):
+    layout = "multi"
+
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
         (self.root / ".zestack" / "state").mkdir(parents=True)
+        self.set_layout(self.layout)
         self._cwd = os.getcwd()
         os.chdir(self.root)
 
     def tearDown(self):
         os.chdir(self._cwd)
         self._tmp.cleanup()
+
+    def set_layout(self, value: str) -> None:
+        (self.root / ".zestack" / "state" / "configuration.json").write_text(json.dumps({"phase": 1, "layout": value}))
 
     def run_tool(self, *argv: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
@@ -31,7 +38,8 @@ class LedgerTest(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def new_work(self, *projects: str) -> str:
-        code, out, _ = self.run_tool("work", "new", "--outcome", "Add Google login", "--projects", *projects)
+        argv = ["work", "new", "--outcome", "Add Google login"] + (["--projects", *projects] if projects else [])
+        code, out, _ = self.run_tool(*argv)
         self.assertEqual(code, 0)
         return re.search(r"Created Work ([0-9a-f-]+)\.", out).group(1)
 
@@ -100,9 +108,9 @@ class WorkCommandsTest(LedgerTest):
         short = self.new_work("api")
         _, out, _ = self.run_tool("work", "add-project", short, "web")
         self.assertTrue(Path(out.splitlines()[-1]).exists())
-        _, out, _ = self.run_tool("work", "path", short, "web")
+        _, out, _ = self.run_tool("work", "path", short, "--project", "web")
         self.assertTrue(out.strip().endswith("web/work.md"))
-        code, _, err = self.run_tool("work", "path", short, "nope")
+        code, _, err = self.run_tool("work", "path", short, "--project", "nope")
         self.assertEqual(code, 1)
         self.assertIn("Projects: api, web", err)
 
@@ -139,7 +147,7 @@ class WorkCommandsTest(LedgerTest):
 
 class TaskCommandsTest(LedgerTest):
     def add_task(self, short: str, title: str) -> None:
-        code, _, _ = self.run_tool("task", "add", short, "api", "--title", title)
+        code, _, _ = self.run_tool("task", "add", short, "--project", "api", "--title", title)
         self.assertEqual(code, 0)
 
     def task_ids(self) -> list[str]:
@@ -164,24 +172,24 @@ class TaskCommandsTest(LedgerTest):
         self.add_task(short, "OAuth callback")
         self.add_task(short, "Session timeout")
         task = self.task_ids()[0]
-        self.assertEqual(self.run_tool("task", "current", short, "api", task)[0], 0)
+        self.assertEqual(self.run_tool("task", "current", short, task, "--project", "api")[0], 0)
         self.assertIn(f"Current task: `{task}", self.project_md().read_text())
-        _, out, _ = self.run_tool("task", "list", short, "api")
+        _, out, _ = self.run_tool("task", "list", short, "--project", "api")
         lines = out.splitlines()
         self.assertIn("* OAuth callback", lines[0])
         self.assertNotIn("*", lines[1])
-        self.run_tool("task", "current", short, "api", "none")
+        self.run_tool("task", "current", short, "none", "--project", "api")
         self.assertIn("Current task: none", self.project_md().read_text())
 
     def test_done(self):
         short = self.new_work("api")
         self.add_task(short, "OAuth callback")
         task = self.task_ids()[0]
-        self.run_tool("task", "done", short, "api", task)
+        self.run_tool("task", "done", short, task, "--project", "api")
         self.assertIn("— done — OAuth callback", self.project_md().read_text())
-        _, out, _ = self.run_tool("task", "list", short, "api")
+        _, out, _ = self.run_tool("task", "list", short, "--project", "api")
         self.assertIn("done", out)
-        code, _, err = self.run_tool("task", "done", short, "api", task)
+        code, _, err = self.run_tool("task", "done", short, task, "--project", "api")
         self.assertEqual(code, 1)
         self.assertIn("already done", err)
 
@@ -193,7 +201,7 @@ class TaskCommandsTest(LedgerTest):
         path = self.project_md()
         text = path.read_text().replace("Focus: none", "Focus: validate state\n- note one\n- note two", 1)
         path.write_text(text)
-        _, out, _ = self.run_tool("task", "spill", short, "api", task)
+        _, out, _ = self.run_tool("task", "spill", short, task, "--project", "api")
         spill = Path(out.split("Spilled to ")[1].strip())
         self.assertIn("- note one", spill.read_text())
         after = path.read_text()
@@ -201,9 +209,82 @@ class TaskCommandsTest(LedgerTest):
         self.assertIn("Focus: validate state", after)
         self.assertIn(f"Notes: task-", after)
         self.assertIn("— Session timeout", after)
-        code, _, err = self.run_tool("task", "spill", short, "api", task)
+        code, _, err = self.run_tool("task", "spill", short, task, "--project", "api")
         self.assertEqual(code, 1)
         self.assertIn("already spilled", err)
+
+
+class SingleLayoutTest(LedgerTest):
+    layout = "single"
+
+    def test_new_makes_one_file_with_all_sections(self):
+        self.new_work()
+        folder = next(self.work_dir().iterdir())
+        self.assertEqual([p.name for p in folder.iterdir()], ["work.md"])
+        text = (folder / "work.md").read_text()
+        for name in ("Outcome", "Work context", "Approach", "Tasks", "Done when", "Verification", "Later"):
+            self.assertIn(f"## {name}", text)
+        _, out, _ = self.run_tool("work", "list")
+        self.assertIn("Add Google login", out)
+        self.assertNotIn("[", out)
+
+    def test_tasks_without_project(self):
+        short = self.new_work()
+        self.assertEqual(self.run_tool("task", "add", short, "--title", "OAuth callback")[0], 0)
+        path = next(self.work_dir().iterdir()) / "work.md"
+        task = work.tasks_in(path.read_text())[0][0]
+        self.run_tool("task", "current", short, task)
+        self.run_tool("task", "done", short, task)
+        _, out, _ = self.run_tool("task", "list", short)
+        self.assertIn("done  * OAuth callback", out)
+
+    def test_projects_are_refused(self):
+        code, _, err = self.run_tool("work", "new", "--outcome", "x", "--projects", "api")
+        self.assertEqual(code, 1)
+        self.assertIn("leave out --projects", err)
+        short = self.new_work()
+        code, _, err = self.run_tool("work", "add-project", short, "api")
+        self.assertEqual(code, 1)
+        self.assertIn("Layout is single", err)
+        code, _, err = self.run_tool("task", "add", short, "--project", "api", "--title", "x")
+        self.assertEqual(code, 1)
+        self.assertIn("leave out --project", err)
+
+
+class LayoutMismatchTest(LedgerTest):
+    layout = "single"
+
+    def test_split_work_in_single_root(self):
+        self.set_layout("multi")
+        short = self.new_work("api")
+        self.set_layout("single")
+        code, _, err = self.run_tool("task", "add", short, "--title", "x")
+        self.assertEqual(code, 1)
+        self.assertIn("layout is single. Convert it first.", err)
+
+    def test_multi_needs_project(self):
+        self.set_layout("multi")
+        short = self.new_work("api")
+        code, _, err = self.run_tool("task", "list", short)
+        self.assertEqual(code, 1)
+        self.assertIn("give --project. Projects: api", err)
+
+    def test_multi_work_starts_with_no_projects(self):
+        self.set_layout("multi")
+        short = self.new_work()
+        folder = next(self.work_dir().iterdir())
+        self.assertNotIn("## Tasks", (folder / "work.md").read_text())
+        code, _, err = self.run_tool("task", "add", short, "--project", "api", "--title", "x")
+        self.assertEqual(code, 1)
+        self.assertIn("Projects: none yet", err)
+        self.assertEqual(self.run_tool("work", "add-project", short, "api")[0], 0)
+        self.assertEqual(self.run_tool("task", "add", short, "--project", "api", "--title", "x")[0], 0)
+
+    def test_missing_configuration(self):
+        (self.root / ".zestack" / "state" / "configuration.json").unlink()
+        code, _, err = self.run_tool("work", "new", "--outcome", "x")
+        self.assertEqual(code, 1)
+        self.assertIn("configuration.json", err)
 
 
 if __name__ == "__main__":

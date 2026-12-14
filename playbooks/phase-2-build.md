@@ -9,4 +9,4 @@ Goal: build the remaining features quickly on the base settled in phase 1. Becau
 - Subagents are allowed in this phase.
 - Usual changes are small tweaks within the existing system, such as adjusting a formatter rule. Engine-level changes, such as replacing the formatter, are rare. They're allowed, but point them out clearly to the human, because they touch what phase 1 settled. When one is agreed, update `technical.md` or `code-design.md` with what changed and why, so the state doesn't go stale.
 
-The human decides when to move to phase 3. When they do, update `phase.json`.
+The human decides when to move to phase 3. When they do, update `phase` in `configuration.json`.

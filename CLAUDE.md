@@ -64,7 +64,7 @@ Every project goes through three phases, and the AI works differently in each. B
 - `phase-2-build.md`: build features fast on the settled design.
 - `phase-3-harden.md`: verify, fix bugs, fine-tune, and run security review.
 
-The current phase is recorded in `.zestack/state/phase.json`, for example `{"phase": 1}`. If the file doesn't exist, ask the human which phase the project is in and create it. Only the human decides when the phase changes.
+The current phase is recorded in `.zestack/state/configuration.json`, for example `{"phase": 1, "layout": "single"}`. If the file doesn't exist, ask the human which phase the project is in and whether the root holds a single project or several, and create it. Only the human decides when the phase changes.
 
 Each piece of work is a Work. Use the `work-ledger` skill for all work, because it records Works and Tasks in `.zestack/state/work/`, which is what lets work survive the end of a session and a switch of machine. Works don't depend on the phase: a phase holds many Works, and the phase only changes how the AI works inside each one.
 

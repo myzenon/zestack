@@ -24,13 +24,17 @@ There is one `.zestack/` per root, and a root covers one or more projects:
 | Monorepo | the repo root | N (packages) |
 | Several repos | a workspace folder that holds the repos | N |
 
-A Work has the same shape whether it touches one project or several (taken from no_vibe_agent's work-planner):
+A Work's shape follows the root's `layout` in `configuration.json`, chosen by the human at installation and changeable later. A single-project root doesn't split a Work, because the top file would only repeat the one project's file:
 
 ```
-work/<id>/
-├── work.md            the whole Work: outcome, approach
-└── <project>/work.md  each project's part
+single:  work/<id>/work.md            the whole Work, with its Tasks
+
+multi:   work/<id>/
+         ├── work.md                  the whole Work: outcome, approach
+         └── <project>/work.md        each project's part (from no_vibe_agent's work-planner)
 ```
+
+When the human changes `layout`, the AI converts the open Works to the new shape, and the human reviews the diff. There is no tool command for it, because it happens rarely.
 
 ## Files in state/
 
@@ -40,7 +44,7 @@ One layout for every root, so playbooks never branch on "single project or sever
 
 ```
 .zestack/state/
-├── phase.json                 whole root: current phase, e.g. {"phase": 1}
+├── configuration.json         whole root: settings, e.g. {"phase": 1, "layout": "single"}
 ├── requirements.md            whole root: phase 1, step 1
 ├── work/<id>/work.md          the Work system: one folder per Work
 ├── notes/                     anything that fits nowhere else; free form
@@ -70,7 +74,7 @@ The progress system is the Work system (Work → Task → Focus, recorded in `wo
 
 Each root keeps its own copy of zestack in `.zestack/core/`, at the version it was installed with. Changes to the zestack repo don't affect existing projects until the human updates them.
 
-- `playbooks/installation.md`: how the AI installs zestack into a project. For an existing project (for example, another team's), phase 1 was already done by other people, so the AI reads the current system and fills in the state files (what and why, as far as the code shows). The human reviews them as a diff, then `phase.json` is set to the phase that fits. The phase 1 playbook stays about designing only.
+- `playbooks/installation.md`: how the AI installs zestack into a project. For an existing project (for example, another team's), phase 1 was already done by other people, so the AI reads the current system and fills in the state files (what and why, as far as the code shows). The human reviews them as a diff, then `phase` in `configuration.json` is set to the phase that fits. The phase 1 playbook stays about designing only.
 - `playbooks/update.md`: how the AI updates a project's `.zestack/core/` from the current zestack, without touching `.zestack/state/`. The human reviews the update as a diff.
 
 ## Open
