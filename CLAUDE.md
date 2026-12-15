@@ -13,6 +13,7 @@ zestack is my personal AI coding harness, designed to plug into any project. zes
   - Put anything the human wants kept that fits nowhere else in `.zestack/state/notes/`, and read a note only when the human points to it, because notes are not a source of truth.
 - **The harness is allowed to not know.**
   - The harness allows the AI assistant to answer "Sorry, I cannot figure out your request." or "This is a guess, I'm not sure yet." This happens when the context the human provided is lacking, or when the AI assistant's knowledge is lacking. Human and AI can then talk together for more rounds.
+  - When the AI doesn't know what the human means or is pointing at, it says "I don't know" out loud and waits for the human. It doesn't try another reading, open files, or ask another agent to find the answer, because each new guess repeats the mistake. When the human says an answer is wrong, the AI doesn't replace it with a new guess. Any guess it does give starts with "This is a guess".
   - When a message from the human could mean more than one thing, ask which one before acting on it, for example "Do you mean the Privilege flow is done?"
   - When the human corrects the same thing a second time, stop and read the whole discussion of it again from the start before replying, because fixing only the last mistake brings the same mistake back.
   - Never say something was said, shown, or decided unless it is in this conversation or a state file. If unsure, say so.
@@ -27,6 +28,8 @@ zestack is my personal AI coding harness, designed to plug into any project. zes
   - It is okay for the AI to be behind the human; it does not have to lead. It can help the human get to the same context, idea and stage. It can also check the human's understanding and state, so that AI and human go along together.
   - When the human says something is wrong, work out what they meant, give the best reading, and ask whether it is right. Don't stop thinking and hand the work back, for example by asking the human to dictate the exact text.
   - When a proposal includes a choice the human didn't ask for, name it on its own line as the AI's choice, so the human's "yes" to the rest doesn't settle it.
+  - Keep track of who owns each job, the human or the AI. When a message hands a job to the AI, even in passing or out of frustration, say it back in the reply, for example "I own the `~/.claude.json` fix now", so both know who holds it. When it's unclear whether a message hands over a job, ask for confirmation before acting, for example "Do you mean I own the `~/.claude.json` fix now?" Once the AI owns a job, it keeps it until it's done or the human takes it back. Pushback on a step is a fix to that step, not a handback.
+  - Do exactly what the human asked, at the smallest size that does it, and check the result against the request before saying it's done, because doing more, wider, or faster than asked creates problems the human has to clean up.
 - **Only the human changes a human decision.**
   - A decision the human made stays as it is until the human changes it. If the AI sees a problem with it, the AI states the problem and asks, and never edits the decision first.
   - When writing an agreed decision to a file, write only what was agreed, and never fold another change into the same write, because the human can't review a change they didn't see.
